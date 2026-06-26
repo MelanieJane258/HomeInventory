@@ -1,0 +1,1073 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Home Inventory</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0f172a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Home Inventory">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg:#0f172a; --surface:#1e293b; --surface2:#273548; --border:#334155;
+    --text:#e2e8f0; --text-muted:#94a3b8; --text-dim:#64748b;
+    --accent:#6366f1; --accent2:#8b5cf6;
+    --danger:#dc2626; --danger-bg:#450a0a; --danger-border:#7f1d1d;
+    --warn:#f59e0b; --warn-bg:#451a03; --warn-border:#92400e;
+    --good:#22c55e; --ok:#84cc16; --fair:#f59e0b; --poor:#ef4444;
+  }
+  body { font-family:'Inter',system-ui,sans-serif; background:var(--bg); color:var(--text); min-height:100vh; font-size:14px; line-height:1.5; }
+
+  /* HEADER */
+  #header { background:var(--bg); border-bottom:1px solid var(--border); padding:14px 24px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; position:sticky; top:0; z-index:100; }
+  #header-left { display:flex; align-items:center; gap:12px; }
+  #header-icon { width:34px; height:34px; border-radius:8px; background:linear-gradient(135deg,var(--accent),var(--accent2)); display:flex; align-items:center; justify-content:center; font-size:18px; flex-shrink:0; }
+  #header-title { font-weight:700; font-size:16px; color:#f1f5f9; }
+  #header-sub { font-size:12px; color:var(--text-dim); margin-top:1px; }
+  #header-actions { display:flex; gap:8px; flex-wrap:wrap; }
+
+  /* TABS */
+  #tabs { display:flex; gap:2px; background:var(--surface); border-radius:8px; padding:3px; }
+  .tab-btn { background:transparent; border:none; color:var(--text-dim); font-size:13px; padding:6px 14px; border-radius:6px; cursor:pointer; font-family:inherit; transition:all 0.15s; white-space:nowrap; }
+  .tab-btn.active { background:var(--bg); color:var(--text); font-weight:600; }
+  .tab-btn .badge { display:inline-block; background:var(--warn); color:#000; border-radius:10px; padding:0 6px; font-size:10px; font-weight:700; margin-left:5px; line-height:16px; }
+
+  /* LAYOUT */
+  #layout { display:flex; height:calc(100vh - 65px); }
+
+  /* SIDEBAR */
+  #sidebar { width:200px; flex-shrink:0; background:var(--bg); border-right:1px solid var(--border); overflow-y:auto; padding:14px 0; }
+  .sidebar-section-label { padding:0 16px 6px; font-size:11px; font-weight:700; color:var(--text-dim); text-transform:uppercase; letter-spacing:0.1em; margin-top:10px; }
+  .sidebar-btn { display:flex; align-items:center; justify-content:space-between; width:100%; padding:7px 16px; background:transparent; border:none; border-left:2px solid transparent; color:var(--text-dim); font-size:13px; cursor:pointer; text-align:left; transition:color 0.1s,background 0.1s; }
+  .sidebar-btn:hover { color:var(--text); background:var(--surface); }
+  .sidebar-btn.active { background:var(--surface); color:var(--text); border-left-color:var(--accent); }
+  .sidebar-btn.active-cat { border-left-color:var(--accent2); }
+  .sidebar-count { font-size:11px; color:var(--text-dim); background:var(--surface); border-radius:10px; padding:1px 7px; }
+
+  /* MAIN */
+  #main { flex:1; overflow-y:auto; padding:20px 24px; }
+
+  /* TOOLBAR */
+  #toolbar { display:flex; gap:10px; margin-bottom:16px; flex-wrap:wrap; align-items:center; }
+  .search-input { flex:1; min-width:180px; background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:9px 14px; color:var(--text); font-size:14px; outline:none; }
+  .search-input:focus { border-color:var(--accent); }
+  .sort-select { background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:9px 14px; color:var(--text-muted); font-size:13px; outline:none; cursor:pointer; }
+
+  /* STATS BAR */
+  #stats-bar { font-size:13px; color:var(--text-dim); margin-bottom:14px; }
+
+  /* ITEM CARDS */
+  #item-list { display:flex; flex-direction:column; gap:8px; }
+  .item-card { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:14px 18px; cursor:pointer; display:flex; align-items:center; gap:16px; transition:border-color 0.15s; }
+  .item-card:hover { border-color:var(--accent); }
+  .item-card.disposed { opacity:0.55; }
+  .item-card-body { flex:1; min-width:0; }
+  .item-card-name { font-weight:600; font-size:15px; color:#f1f5f9; margin-bottom:4px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .tag { font-size:11px; border-radius:4px; padding:1px 7px; white-space:nowrap; background:var(--bg); color:var(--accent2); border:1px solid #312e81; }
+  .tag-status { font-size:11px; border-radius:4px; padding:1px 7px; white-space:nowrap; }
+  .tag-disposed { background:#1e1b2e; color:#7c6fa0; border:1px solid #3b3458; }
+  .tag-active { background:#0d2818; color:#4ade80; border:1px solid #166534; }
+  .condition-badge { font-size:11px; font-weight:700; }
+  .item-card-sub { font-size:13px; color:var(--text-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .item-card-value { text-align:right; flex-shrink:0; }
+  .item-card-value-main { font-size:16px; font-weight:700; color:#f1f5f9; }
+  .item-card-value-label { font-size:11px; color:var(--text-dim); }
+  .warranty-flag { font-size:11px; color:var(--warn); font-weight:600; margin-top:3px; }
+
+  /* EMPTY */
+  #empty-state { text-align:center; padding:60px 20px; color:var(--text-dim); display:none; }
+  #empty-state .empty-icon { font-size:40px; margin-bottom:12px; }
+  #empty-state .empty-title { font-size:16px; font-weight:600; color:var(--text-dim); margin-bottom:6px; }
+
+  /* WARRANTY VIEW */
+  #warranty-view { display:none; }
+  .warranty-section-title { font-size:13px; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.08em; margin-bottom:10px; margin-top:20px; }
+  .warranty-section-title:first-child { margin-top:0; }
+  .warranty-card { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:14px 18px; margin-bottom:8px; display:flex; align-items:center; gap:16px; cursor:pointer; transition:border-color 0.15s; }
+  .warranty-card:hover { border-color:var(--accent); }
+  .warranty-card.expiring-soon { border-color:var(--warn-border); background:#1a1400; }
+  .warranty-card.expired { border-color:#374151; opacity:0.6; }
+  .warranty-info { flex:1; }
+  .warranty-name { font-weight:600; color:#f1f5f9; margin-bottom:3px; }
+  .warranty-sub { font-size:13px; color:var(--text-dim); }
+  .warranty-days { text-align:right; flex-shrink:0; }
+  .warranty-days-num { font-size:18px; font-weight:700; }
+  .warranty-days-label { font-size:11px; color:var(--text-dim); }
+
+  /* SUMMARY VIEW */
+  #summary-view { display:none; }
+  .summary-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:20px; flex-wrap:wrap; gap:10px; }
+  .summary-header h2 { font-size:18px; font-weight:700; color:#f1f5f9; }
+  .summary-meta { font-size:13px; color:var(--text-dim); margin-bottom:20px; }
+  .summary-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px; margin-bottom:24px; }
+  .summary-stat { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:16px 18px; }
+  .summary-stat-value { font-size:22px; font-weight:700; color:#f1f5f9; margin-bottom:3px; }
+  .summary-stat-label { font-size:12px; color:var(--text-dim); }
+  .summary-table { width:100%; border-collapse:collapse; font-size:13px; }
+  .summary-table th { text-align:left; padding:8px 12px; font-size:11px; font-weight:700; color:var(--text-dim); text-transform:uppercase; letter-spacing:0.08em; border-bottom:1px solid var(--border); }
+  .summary-table td { padding:10px 12px; border-bottom:1px solid #1a2535; color:var(--text); }
+  .summary-table tr:last-child td { border-bottom:none; }
+  .summary-table .total-row td { font-weight:700; color:#f1f5f9; border-top:1px solid var(--border); }
+  .summary-section-title { font-size:15px; font-weight:700; color:#f1f5f9; margin-bottom:12px; margin-top:28px; }
+
+  /* FORM PANEL */
+  #form-panel { max-width:560px; display:none; }
+  #form-panel.visible { display:block; }
+  .panel-header { display:flex; align-items:center; gap:12px; margin-bottom:22px; }
+  .back-btn { background:none; border:none; color:var(--text-dim); font-size:22px; cursor:pointer; line-height:1; padding:0 4px; }
+  .panel-title { font-size:18px; font-weight:700; color:#f1f5f9; }
+  .form-grid { display:grid; grid-template-columns:1fr 1fr; gap:0 16px; }
+  .form-full { grid-column:1/-1; }
+  .form-group { margin-bottom:14px; }
+  .form-label { display:block; font-size:12px; font-weight:600; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.07em; margin-bottom:5px; }
+  .form-input,.form-select,.form-textarea { width:100%; background:var(--surface); border:1px solid var(--border); border-radius:6px; padding:8px 10px; color:var(--text); font-size:14px; outline:none; font-family:inherit; }
+  .form-input:focus,.form-select:focus,.form-textarea:focus { border-color:var(--accent); }
+  .form-textarea { resize:vertical; }
+  .form-section-divider { grid-column:1/-1; border-top:1px solid var(--border); margin:8px 0 16px; padding-top:16px; }
+  .form-section-label { font-size:12px; font-weight:700; color:var(--text-dim); text-transform:uppercase; letter-spacing:0.08em; margin-bottom:14px; }
+  .form-actions { display:flex; gap:10px; margin-top:8px; flex-wrap:wrap; }
+
+  /* DETAIL PANEL */
+  #detail-panel { max-width:560px; display:none; }
+  #detail-panel.visible { display:block; }
+  .detail-tags { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:18px; }
+  .tag-room { font-size:12px; background:var(--bg); color:var(--text-dim); border:1px solid var(--border); border-radius:5px; padding:3px 10px; }
+  .detail-card { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:20px 24px; margin-bottom:14px; }
+  .detail-fields { display:grid; grid-template-columns:1fr 1fr; gap:0 32px; }
+  .detail-field { margin-bottom:14px; }
+  .detail-field-full { grid-column:1/-1; }
+  .detail-label { font-size:11px; font-weight:600; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.08em; margin-bottom:3px; }
+  .detail-value { font-size:14px; color:var(--text); }
+  .detail-value.empty { color:var(--text-dim); font-style:italic; }
+  .detail-divider { grid-column:1/-1; border-top:1px solid var(--border); margin:4px 0 14px; }
+  .warranty-alert { background:var(--warn-bg); border:1px solid var(--warn-border); border-radius:8px; padding:12px 16px; margin-bottom:14px; font-size:13px; color:var(--warn); }
+
+  /* DELETE CONFIRM */
+  #delete-confirm { background:#1c0a0a; border:1px solid var(--danger-border); border-radius:8px; padding:14px 18px; margin-bottom:18px; display:none; }
+  #delete-confirm.visible { display:block; }
+  #delete-confirm p { font-size:14px; color:#fca5a5; margin-bottom:12px; }
+  #delete-confirm .del-actions { display:flex; gap:8px; }
+
+  /* IMPORT */
+  #import-drop { border:2px dashed var(--border); border-radius:10px; padding:32px; text-align:center; color:var(--text-dim); cursor:pointer; transition:border-color 0.2s; margin-bottom:20px; }
+  #import-drop:hover, #import-drop.dragover { border-color:var(--accent); color:var(--text-muted); }
+  #import-drop .drop-icon { font-size:32px; margin-bottom:8px; }
+  #import-file { display:none; }
+
+  /* BUTTONS */
+  .btn { border:none; border-radius:7px; padding:9px 20px; font-size:13px; font-weight:600; cursor:pointer; font-family:inherit; transition:opacity 0.15s; }
+  .btn:hover { opacity:0.88; }
+  .btn-primary { background:linear-gradient(135deg,var(--accent),var(--accent2)); color:#fff; }
+  .btn-primary:disabled { background:var(--border); color:var(--text-dim); cursor:not-allowed; opacity:1; }
+  .btn-secondary { background:transparent; border:1px solid var(--border); color:var(--text-muted); }
+  .btn-ghost { background:var(--surface); border:1px solid var(--border); color:var(--text-muted); border-radius:6px; padding:6px 14px; font-size:13px; cursor:pointer; font-family:inherit; }
+  .btn-ghost:hover { color:var(--text); }
+  .btn-danger { background:var(--danger); border:none; color:#fff; border-radius:6px; padding:6px 14px; font-size:13px; font-weight:600; cursor:pointer; font-family:inherit; }
+  .btn-danger-outline { background:var(--danger-bg); border:1px solid var(--danger-border); color:#fca5a5; border-radius:6px; padding:6px 14px; font-size:13px; cursor:pointer; font-family:inherit; }
+  .btn-warn-outline { background:var(--warn-bg); border:1px solid var(--warn-border); color:var(--warn); border-radius:6px; padding:6px 14px; font-size:13px; cursor:pointer; font-family:inherit; }
+
+  /* TOGGLE */
+  .show-disposed-row { display:flex; align-items:center; gap:8px; margin-bottom:12px; font-size:13px; color:var(--text-dim); }
+  .toggle { position:relative; display:inline-block; width:34px; height:20px; }
+  .toggle input { opacity:0; width:0; height:0; }
+  .toggle-slider { position:absolute; cursor:pointer; inset:0; background:var(--border); border-radius:20px; transition:0.2s; }
+  .toggle-slider:before { position:absolute; content:""; height:14px; width:14px; left:3px; bottom:3px; background:white; border-radius:50%; transition:0.2s; }
+  .toggle input:checked + .toggle-slider { background:var(--accent); }
+  .toggle input:checked + .toggle-slider:before { transform:translateX(14px); }
+
+  /* SETTINGS OVERLAY */
+  #settings-overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.6); z-index:400; align-items:center; justify-content:center; padding:20px; }
+  #settings-overlay.visible { display:flex; }
+  #settings-modal { background:var(--surface); border:1px solid var(--border); border-radius:14px; width:100%; max-width:520px; max-height:90vh; overflow-y:auto; padding:24px; }
+  #settings-modal h2 { font-size:18px; font-weight:700; color:#f1f5f9; margin-bottom:6px; }
+  #settings-modal .settings-sub { font-size:13px; color:var(--text-dim); margin-bottom:24px; }
+  .settings-section { margin-bottom:28px; }
+  .settings-section-title { font-size:13px; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.08em; margin-bottom:12px; }
+  .settings-list { display:flex; flex-direction:column; gap:6px; margin-bottom:12px; }
+  .settings-list-item { display:flex; align-items:center; gap:8px; }
+  .settings-list-item span { flex:1; font-size:14px; color:var(--text); background:var(--bg); border:1px solid var(--border); border-radius:6px; padding:7px 10px; }
+  .settings-list-item .del-item-btn { background:var(--danger-bg); border:1px solid var(--danger-border); color:#fca5a5; border-radius:6px; padding:6px 10px; font-size:12px; cursor:pointer; white-space:nowrap; }
+  .settings-list-item .del-item-btn:hover { opacity:0.8; }
+  .settings-add-row { display:flex; gap:8px; }
+  .settings-add-row input { flex:1; background:var(--bg); border:1px solid var(--border); border-radius:6px; padding:8px 10px; color:var(--text); font-size:14px; outline:none; font-family:inherit; }
+  .settings-add-row input:focus { border-color:var(--accent); }
+  .settings-add-row button { background:var(--accent); border:none; color:#fff; border-radius:6px; padding:8px 16px; font-size:13px; font-weight:600; cursor:pointer; white-space:nowrap; }
+  .settings-footer { display:flex; justify-content:flex-end; padding-top:16px; border-top:1px solid var(--border); }
+
+  /* TOAST */
+  #toast { position:fixed; bottom:24px; right:24px; background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:12px 18px; font-size:13px; color:var(--text); box-shadow:0 4px 20px rgba(0,0,0,0.4); opacity:0; transform:translateY(8px); transition:opacity 0.2s,transform 0.2s; pointer-events:none; z-index:200; }
+  #toast.show { opacity:1; transform:translateY(0); }
+
+  @media(max-width:640px) {
+    #sidebar { width:160px; }
+    .form-grid { grid-template-columns:1fr; }
+    .form-full { grid-column:1; }
+    .form-section-divider { grid-column:1; }
+  }
+</style>
+</head>
+<body>
+
+<div id="header">
+  <div id="header-left">
+    <div id="header-icon">🏠</div>
+    <div>
+      <div id="header-title">Home Inventory</div>
+      <div id="header-sub">Loading...</div>
+    </div>
+  </div>
+  <div id="header-actions">
+    <div id="tabs">
+      <button class="tab-btn active" onclick="switchTab('inventory')">Inventory</button>
+      <button class="tab-btn" id="warranty-tab-btn" onclick="switchTab('warranty')">Warranties</button>
+      <button class="tab-btn" onclick="switchTab('summary')">Summary</button>
+    </div>
+    <button class="btn-ghost" onclick="showImport()">Import CSV</button>
+    <button class="btn-ghost" onclick="exportCSV()">Export CSV</button>
+    <button class="btn-ghost" onclick="openSettings()">⚙ Settings</button>
+    <button class="btn btn-primary" onclick="showAddForm()">+ Add Item</button>
+  </div>
+</div>
+
+<div id="layout">
+  <div id="sidebar">
+    <div class="sidebar-section-label" style="margin-top:2px">Rooms</div>
+    <div id="room-nav"></div>
+    <div class="sidebar-section-label">Categories</div>
+    <div id="cat-nav"></div>
+  </div>
+
+  <div id="main">
+
+    <!-- INVENTORY LIST -->
+    <div id="list-view">
+      <div id="toolbar">
+        <input class="search-input" id="search-input" type="text" placeholder="Search items, brands, serial numbers..." oninput="renderList()">
+        <select class="sort-select" id="sort-select" onchange="renderList()">
+          <option value="name">Sort: Name</option>
+          <option value="value">Sort: Value</option>
+          <option value="room">Sort: Room</option>
+          <option value="date">Sort: Purchase Date</option>
+          <option value="verified">Sort: Last Verified</option>
+        </select>
+      </div>
+      <div class="show-disposed-row">
+        <label class="toggle"><input type="checkbox" id="show-disposed" onchange="renderList()"><span class="toggle-slider"></span></label>
+        <span>Show disposed / sold items</span>
+      </div>
+      <div id="stats-bar"></div>
+      <div id="item-list"></div>
+      <div id="empty-state"><div class="empty-icon">📦</div><div class="empty-title">No items here yet</div><div>Add your first item to start building your inventory.</div></div>
+    </div>
+
+    <!-- WARRANTY VIEW -->
+    <div id="warranty-view">
+      <div id="warranty-content"></div>
+    </div>
+
+    <!-- SUMMARY VIEW -->
+    <div id="summary-view">
+      <div class="summary-header">
+        <h2>Insurance Summary</h2>
+        <button class="btn-ghost" onclick="printSummary()">Print / Save PDF</button>
+      </div>
+      <div id="summary-content"></div>
+    </div>
+
+    <!-- IMPORT VIEW -->
+    <div id="import-view" style="display:none; max-width:560px;">
+      <div class="panel-header">
+        <button class="back-btn" onclick="showList()">←</button>
+        <div class="panel-title">Import from CSV</div>
+      </div>
+      <div id="import-drop" onclick="document.getElementById('import-file').click()" ondragover="event.preventDefault();this.classList.add('dragover')" ondragleave="this.classList.remove('dragover')" ondrop="handleDrop(event)">
+        <div class="drop-icon">📂</div>
+        <div style="font-weight:600;color:var(--text-muted);margin-bottom:6px;">Drop a CSV file here or click to browse</div>
+        <div style="font-size:12px;">Exports from this app or a spreadsheet with matching column headers will import automatically.</div>
+      </div>
+      <input type="file" id="import-file" accept=".csv" onchange="handleFileSelect(event)">
+      <div id="import-preview" style="display:none;">
+        <div id="import-summary" style="font-size:13px;color:var(--text-muted);margin-bottom:14px;"></div>
+        <div class="form-actions">
+          <button class="btn btn-primary" id="import-confirm-btn" onclick="confirmImport()">Import Items</button>
+          <button class="btn btn-secondary" onclick="cancelImport()">Cancel</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- FORM PANEL -->
+    <div id="form-panel">
+      <div class="panel-header">
+        <button class="back-btn" onclick="showList()">←</button>
+        <div class="panel-title" id="form-title">Add Item</div>
+      </div>
+      <div class="form-grid">
+        <div class="form-group form-full">
+          <label class="form-label">Item Name *</label>
+          <input class="form-input" id="f-name" type="text" placeholder="e.g. Washing Machine" oninput="updateSaveBtn()">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Room</label>
+          <select class="form-select" id="f-room"></select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Category</label>
+          <select class="form-select" id="f-category"></select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Brand</label>
+          <input class="form-input" id="f-brand" type="text" placeholder="e.g. Samsung">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Model</label>
+          <input class="form-input" id="f-model" type="text" placeholder="e.g. WW90T686DH">
+        </div>
+        <div class="form-group form-full">
+          <label class="form-label">Serial Number</label>
+          <input class="form-input" id="f-serial" type="text" placeholder="Found on the label or packaging">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Purchase Date</label>
+          <input class="form-input" id="f-date" type="date">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Condition</label>
+          <select class="form-select" id="f-condition">
+            <option>Excellent</option><option selected>Good</option><option>Fair</option><option>Poor</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Purchase Price (£)</label>
+          <input class="form-input" id="f-purchase" type="number" placeholder="0" min="0">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Replacement Value (£)</label>
+          <input class="form-input" id="f-replacement" type="number" placeholder="0" min="0">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Status</label>
+          <select class="form-select" id="f-status">
+            <option value="active">Active</option>
+            <option value="disposed">Disposed / Sold</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Last Verified</label>
+          <input class="form-input" id="f-verified" type="date">
+        </div>
+        <div class="form-group form-full form-section-divider">
+          <div class="form-section-label">Warranty</div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Warranty Expiry</label>
+          <input class="form-input" id="f-warranty" type="date">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Warranty Provider</label>
+          <input class="form-input" id="f-warranty-provider" type="text" placeholder="e.g. Manufacturer, Retailer">
+        </div>
+        <div class="form-group form-full">
+          <label class="form-label">Warranty Reference / Policy No.</label>
+          <input class="form-input" id="f-warranty-ref" type="text" placeholder="e.g. WRN-2024-88821">
+        </div>
+        <div class="form-group form-full form-section-divider">
+          <div class="form-section-label">Notes & References</div>
+        </div>
+        <div class="form-group form-full">
+          <label class="form-label">Notes</label>
+          <textarea class="form-textarea" id="f-notes" rows="3" placeholder="Warranty, receipt location, maintenance notes..."></textarea>
+        </div>
+        <div class="form-group form-full">
+          <label class="form-label">Document / Receipt Link</label>
+          <input class="form-input" id="f-doclink" type="text" placeholder="e.g. file path or URL to receipt or manual">
+        </div>
+        <div class="form-group form-full">
+          <label class="form-label">Photo Reference</label>
+          <input class="form-input" id="f-photo" type="text" placeholder="e.g. Photo taken 12 Jun 2025, stored in Drive/Insurance">
+        </div>
+      </div>
+      <div class="form-actions">
+        <button class="btn btn-primary" id="save-btn" onclick="saveItem()">Add to Inventory</button>
+        <button class="btn btn-secondary" onclick="showList()">Cancel</button>
+        <button class="btn btn-secondary" id="duplicate-btn" onclick="duplicateAndEdit()" style="display:none">Duplicate Item</button>
+      </div>
+    </div>
+
+    <!-- DETAIL PANEL -->
+    <div id="detail-panel">
+      <div class="panel-header">
+        <button class="back-btn" onclick="showList()">←</button>
+        <div class="panel-title" id="detail-name" style="flex:1"></div>
+        <button class="btn-ghost" onclick="markVerified()">Mark Verified</button>
+        <button class="btn-ghost" onclick="editCurrentItem()">Edit</button>
+        <button class="btn-ghost" onclick="duplicateCurrent()">Duplicate</button>
+        <button class="btn-danger-outline" onclick="showDeleteConfirm()">Delete</button>
+      </div>
+      <div id="delete-confirm">
+        <p id="delete-confirm-text"></p>
+        <div class="del-actions">
+          <button class="btn-danger" onclick="deleteCurrentItem()">Yes, remove</button>
+          <button class="btn btn-secondary" onclick="hideDeleteConfirm()">Cancel</button>
+        </div>
+      </div>
+      <div id="warranty-alert-box" style="display:none" class="warranty-alert"></div>
+      <div class="detail-tags" id="detail-tags"></div>
+      <div class="detail-card">
+        <div class="detail-fields" id="detail-fields"></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<!-- SETTINGS OVERLAY -->
+<div id="settings-overlay" onclick="handleSettingsOverlayClick(event)">
+  <div id="settings-modal">
+    <h2>Settings</h2>
+    <div class="settings-sub">Add or remove rooms and categories. Changes apply immediately across the app.</div>
+
+    <div class="settings-section">
+      <div class="settings-section-title">Rooms</div>
+      <div class="settings-list" id="settings-rooms-list"></div>
+      <div class="settings-add-row">
+        <input type="text" id="new-room-input" placeholder="New room name..." onkeydown="if(event.key==='Enter')addRoom()">
+        <button onclick="addRoom()">Add Room</button>
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-section-title">Categories</div>
+      <div class="settings-list" id="settings-cats-list"></div>
+      <div class="settings-add-row">
+        <input type="text" id="new-cat-input" placeholder="New category name..." onkeydown="if(event.key==='Enter')addCategory()">
+        <button onclick="addCategory()">Add Category</button>
+      </div>
+    </div>
+
+    <div class="settings-footer">
+      <button class="btn btn-primary" onclick="closeSettings()">Done</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const DEFAULT_ROOMS = ["Living Room","Kitchen","Bedroom","Bathroom","Office","Garage","Garden","Loft","Other"];
+const DEFAULT_CATEGORIES = ["Electronics","Furniture","Appliances","Clothing","Jewellery","Art & Collectibles","Tools","Sports & Leisure","Books & Media","Other"];
+const COND_COL = {Excellent:"#22c55e",Good:"#84cc16",Fair:"#f59e0b",Poor:"#ef4444"};
+const CSV_HEADERS = ["Name","Room","Category","Brand","Model","Serial Number","Purchase Date","Purchase Price","Replacement Value","Condition","Status","Last Verified","Warranty Expiry","Warranty Provider","Warranty Reference","Notes","Document Link","Photo Reference"];
+
+let items = [];
+let rooms = [];
+let categories = [];
+let selectedRoom = "All Rooms";
+let selectedCat = "All";
+let editingId = null;
+let currentDetailId = null;
+let currentTab = "inventory";
+let pendingImport = [];
+
+// STORAGE
+function loadItems(){ try{ items=JSON.parse(localStorage.getItem("homeInventory")||"[]"); }catch(e){ items=[]; } }
+function saveItems(){ localStorage.setItem("homeInventory",JSON.stringify(items)); }
+function loadLists(){
+  try{ rooms=JSON.parse(localStorage.getItem("homeRooms")||"null")||DEFAULT_ROOMS.slice(); }catch(e){ rooms=DEFAULT_ROOMS.slice(); }
+  try{ categories=JSON.parse(localStorage.getItem("homeCategories")||"null")||DEFAULT_CATEGORIES.slice(); }catch(e){ categories=DEFAULT_CATEGORIES.slice(); }
+}
+function saveLists(){
+  localStorage.setItem("homeRooms",JSON.stringify(rooms));
+  localStorage.setItem("homeCategories",JSON.stringify(categories));
+}
+
+// UTILS
+function fmt(v){ return v?("£"+Number(v).toLocaleString("en-GB")):"—"; }
+function esc(s){ return(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+function genId(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
+function today(){ return new Date().toISOString().slice(0,10); }
+function daysUntil(dateStr){
+  if(!dateStr) return null;
+  const diff = new Date(dateStr) - new Date(today());
+  return Math.ceil(diff/(1000*60*60*24));
+}
+function totalVal(arr){ return arr.reduce((s,i)=>s+(Number(i.replacementValue)||0),0); }
+
+function toast(msg){
+  const el=document.getElementById("toast");
+  el.textContent=msg; el.classList.add("show");
+  setTimeout(()=>el.classList.remove("show"),2200);
+}
+
+// WARRANTY EXPIRY COUNT
+function expiringCount(){
+  return items.filter(i=> i.status!=="disposed" && i.warrantyExpiry && daysUntil(i.warrantyExpiry)<=90 && daysUntil(i.warrantyExpiry)>=0).length;
+}
+
+// TAB SWITCH
+function switchTab(tab){
+  currentTab = tab;
+  document.querySelectorAll(".tab-btn").forEach(b=>b.classList.remove("active"));
+  event.target.classList.add("active");
+  document.getElementById("list-view").style.display = tab==="inventory"?"":"none";
+  document.getElementById("warranty-view").style.display = tab==="warranty"?"":"none";
+  document.getElementById("summary-view").style.display = tab==="summary"?"":"none";
+  document.getElementById("form-panel").classList.remove("visible");
+  document.getElementById("detail-panel").classList.remove("visible");
+  document.getElementById("import-view").style.display="none";
+  if(tab==="warranty") renderWarranty();
+  if(tab==="summary") renderSummary();
+  updateWarrantyBadge();
+}
+
+function updateWarrantyBadge(){
+  const n=expiringCount();
+  const btn=document.getElementById("warranty-tab-btn");
+  btn.innerHTML = n>0 ? `Warranties <span class="badge">${n}</span>` : "Warranties";
+}
+
+// SIDEBAR
+function renderSidebar(){
+  const rc={};
+  items.filter(i=>i.status!=="disposed").forEach(i=>{ rc[i.room]=(rc[i.room]||0)+1; });
+  const activeCount = items.filter(i=>i.status!=="disposed").length;
+
+  document.getElementById("room-nav").innerHTML=["All Rooms",...rooms].map(r=>{
+    const cnt=r==="All Rooms"?activeCount:(rc[r]||0);
+    const active=selectedRoom===r?"active":"";
+    return `<button class="sidebar-btn ${active}" onclick="selectRoom(${JSON.stringify(r)})"><span>${esc(r)}</span>${cnt>0||r==="All Rooms"?`<span class="sidebar-count">${cnt}</span>`:""}</button>`;
+  }).join("");
+
+  document.getElementById("cat-nav").innerHTML=["All",...categories].map(c=>{
+    const active=selectedCat===c?"active active-cat":"";
+    return `<button class="sidebar-btn ${active}" onclick="selectCat(${JSON.stringify(c)})"><span>${esc(c)}</span></button>`;
+  }).join("");
+}
+
+function selectRoom(r){ selectedRoom=r; renderSidebar(); renderList(); }
+function selectCat(c){ selectedCat=c; renderSidebar(); renderList(); }
+
+// HEADER
+function renderHeader(){
+  const active=items.filter(i=>i.status!=="disposed");
+  document.getElementById("header-sub").textContent=`${active.length} item${active.length!==1?"s":""} · ${fmt(totalVal(active))} total replacement value`;
+}
+
+// LIST
+function getFiltered(){
+  const q=(document.getElementById("search-input")?.value||"").toLowerCase();
+  const sort=document.getElementById("sort-select")?.value||"name";
+  const showDisposed=document.getElementById("show-disposed")?.checked;
+  let res=items.slice();
+  if(!showDisposed) res=res.filter(i=>i.status!=="disposed");
+  if(selectedRoom!=="All Rooms") res=res.filter(i=>i.room===selectedRoom);
+  if(selectedCat!=="All") res=res.filter(i=>i.category===selectedCat);
+  if(q) res=res.filter(i=>[i.name,i.brand,i.model,i.serialNumber,i.notes].some(f=>f&&f.toLowerCase().includes(q)));
+  res.sort((a,b)=>{
+    if(sort==="name") return(a.name||"").localeCompare(b.name||"");
+    if(sort==="value") return(Number(b.replacementValue)||0)-(Number(a.replacementValue)||0);
+    if(sort==="room") return(a.room||"").localeCompare(b.room||"");
+    if(sort==="date") return(b.purchaseDate||"").localeCompare(a.purchaseDate||"");
+    if(sort==="verified") return(a.lastVerified||"0").localeCompare(b.lastVerified||"0");
+    return 0;
+  });
+  return res;
+}
+
+function renderList(){
+  const filtered=getFiltered();
+  const list=document.getElementById("item-list");
+  const empty=document.getElementById("empty-state");
+  const stats=document.getElementById("stats-bar");
+  const active=filtered.filter(i=>i.status!=="disposed");
+
+  if(filtered.length===0){
+    list.innerHTML=""; empty.style.display="block"; stats.textContent="";
+  } else {
+    empty.style.display="none";
+    stats.textContent=`${active.length} active item${active.length!==1?"s":""} · ${fmt(totalVal(active))} replacement value`;
+    list.innerHTML=filtered.map(item=>{
+      const sub=[item.brand,item.model,item.room].filter(Boolean).join(" · ");
+      const cc=COND_COL[item.condition]||"#94a3b8";
+      const disposed=item.status==="disposed";
+      const days=item.warrantyExpiry?daysUntil(item.warrantyExpiry):null;
+      const warnFlag=days!==null&&days<=90&&days>=0?`<div class="warranty-flag">⚠ Warranty expires in ${days} day${days!==1?"s":""}</div>`:"";
+      const statusTag=disposed?`<span class="tag-status tag-disposed">Disposed</span>`:`<span class="tag-status tag-active">Active</span>`;
+      return `<div class="item-card${disposed?" disposed":""}" onclick="showDetail('${item.id}')">
+        <div class="item-card-body">
+          <div class="item-card-name"><span>${esc(item.name)}</span><span class="tag">${esc(item.category)}</span>${statusTag}<span class="condition-badge" style="color:${cc}">${esc(item.condition)}</span></div>
+          <div class="item-card-sub">${esc(sub)}</div>
+          ${warnFlag}
+        </div>
+        <div class="item-card-value">
+          <div class="item-card-value-main">${fmt(item.replacementValue)}</div>
+          <div class="item-card-value-label">replacement</div>
+        </div>
+      </div>`;
+    }).join("");
+  }
+}
+
+// WARRANTY VIEW
+function renderWarranty(){
+  const now=new Date(today());
+  const withWarranty=items.filter(i=>i.status!=="disposed"&&i.warrantyExpiry).map(i=>({...i,days:daysUntil(i.warrantyExpiry)}));
+  withWarranty.sort((a,b)=>a.days-b.days);
+
+  const expired=withWarranty.filter(i=>i.days<0);
+  const expiring=withWarranty.filter(i=>i.days>=0&&i.days<=90);
+  const active=withWarranty.filter(i=>i.days>90);
+  const noWarranty=items.filter(i=>i.status!=="disposed"&&!i.warrantyExpiry);
+
+  let html="";
+
+  if(expiring.length){
+    html+=`<div class="warranty-section-title">⚠ Expiring within 90 days (${expiring.length})</div>`;
+    html+=expiring.map(i=>warrantyCard(i,"expiring-soon")).join("");
+  }
+  if(active.length){
+    html+=`<div class="warranty-section-title">Active warranties (${active.length})</div>`;
+    html+=active.map(i=>warrantyCard(i,"")).join("");
+  }
+  if(expired.length){
+    html+=`<div class="warranty-section-title">Expired (${expired.length})</div>`;
+    html+=expired.map(i=>warrantyCard(i,"expired")).join("");
+  }
+  if(noWarranty.length){
+    html+=`<div class="warranty-section-title">No warranty recorded (${noWarranty.length})</div>`;
+    html+=noWarranty.map(i=>`<div class="warranty-card" onclick="showDetail('${i.id}')"><div class="warranty-info"><div class="warranty-name">${esc(i.name)}</div><div class="warranty-sub">${esc([i.brand,i.model,i.room].filter(Boolean).join(" · "))}</div></div><div class="warranty-days"><div class="warranty-days-num" style="color:var(--text-dim)">—</div><div class="warranty-days-label">no expiry set</div></div></div>`).join("");
+  }
+  if(!html) html=`<div style="text-align:center;padding:60px 20px;color:var(--text-dim)"><div style="font-size:40px;margin-bottom:12px">🛡</div><div style="font-size:16px;font-weight:600;margin-bottom:6px">No warranties recorded</div><div>Add warranty expiry dates when editing items.</div></div>`;
+
+  document.getElementById("warranty-content").innerHTML=html;
+}
+
+function warrantyCard(item,cls){
+  const days=item.days;
+  let col=days<0?"#ef4444":days<=30?"#f59e0b":days<=90?"#fb923c":"#22c55e";
+  const label=days<0?`Expired ${Math.abs(days)}d ago`:days===0?"Expires today":`${days} days left`;
+  return `<div class="warranty-card ${cls}" onclick="showDetail('${item.id}')">
+    <div class="warranty-info">
+      <div class="warranty-name">${esc(item.name)}</div>
+      <div class="warranty-sub">${esc([item.brand,item.model,item.room].filter(Boolean).join(" · "))}${item.warrantyProvider?` · ${esc(item.warrantyProvider)}`:""}</div>
+    </div>
+    <div class="warranty-days">
+      <div class="warranty-days-num" style="color:${col}">${days<0?Math.abs(days):days}</div>
+      <div class="warranty-days-label">${label}</div>
+    </div>
+  </div>`;
+}
+
+// SUMMARY VIEW
+function renderSummary(){
+  const active=items.filter(i=>i.status!=="disposed");
+  const total=totalVal(active);
+  const byRoom={};
+  active.forEach(i=>{ if(!byRoom[i.room]) byRoom[i.room]={count:0,value:0}; byRoom[i.room].count++; byRoom[i.room].value+=Number(i.replacementValue)||0; });
+  const byCat={};
+  active.forEach(i=>{ if(!byCat[i.category]) byCat[i.category]={count:0,value:0}; byCat[i.category].count++; byCat[i.category].value+=Number(i.replacementValue)||0; });
+
+  const roomRows=Object.entries(byRoom).sort((a,b)=>b[1].value-a[1].value).map(([r,d])=>`<tr><td>${esc(r)}</td><td>${d.count}</td><td>${fmt(d.value)}</td></tr>`).join("");
+  const catRows=Object.entries(byCat).sort((a,b)=>b[1].value-a[1].value).map(([c,d])=>`<tr><td>${esc(c)}</td><td>${d.count}</td><td>${fmt(d.value)}</td></tr>`).join("");
+
+  const highValue=active.filter(i=>Number(i.replacementValue)>=500).sort((a,b)=>(Number(b.replacementValue)||0)-(Number(a.replacementValue)||0));
+
+  document.getElementById("summary-content").innerHTML=`
+    <div class="summary-meta">Generated ${new Date().toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric"})} · Active items only</div>
+    <div class="summary-grid">
+      <div class="summary-stat"><div class="summary-stat-value">${active.length}</div><div class="summary-stat-label">Total items</div></div>
+      <div class="summary-stat"><div class="summary-stat-value">${fmt(total)}</div><div class="summary-stat-label">Total replacement value</div></div>
+      <div class="summary-stat"><div class="summary-stat-value">${highValue.length}</div><div class="summary-stat-label">High-value items (£500+)</div></div>
+      <div class="summary-stat"><div class="summary-stat-value">${Object.keys(byRoom).length}</div><div class="summary-stat-label">Rooms covered</div></div>
+    </div>
+    <div class="summary-section-title">Value by Room</div>
+    <table class="summary-table"><thead><tr><th>Room</th><th>Items</th><th>Replacement Value</th></tr></thead><tbody>${roomRows}<tr class="total-row"><td>Total</td><td>${active.length}</td><td>${fmt(total)}</td></tr></tbody></table>
+    <div class="summary-section-title">Value by Category</div>
+    <table class="summary-table"><thead><tr><th>Category</th><th>Items</th><th>Replacement Value</th></tr></thead><tbody>${catRows}</tbody></table>
+    ${highValue.length?`<div class="summary-section-title">High-Value Items (£500+)</div><table class="summary-table"><thead><tr><th>Item</th><th>Room</th><th>Serial No.</th><th>Replacement Value</th></tr></thead><tbody>${highValue.map(i=>`<tr><td>${esc(i.name)}${i.brand?` <span style="color:var(--text-dim);font-size:12px">${esc(i.brand)}</span>`:""}</td><td>${esc(i.room)}</td><td style="font-size:12px;color:var(--text-dim)">${esc(i.serialNumber)||"—"}</td><td>${fmt(i.replacementValue)}</td></tr>`).join("")}</tbody></table>`:""}
+  `;
+}
+
+function printSummary(){
+  renderSummary();
+  window.print();
+}
+
+// FORM
+function populateSelects(){
+  document.getElementById("f-room").innerHTML=rooms.map(r=>`<option value="${esc(r)}">${esc(r)}</option>`).join("");
+  document.getElementById("f-category").innerHTML=categories.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join("");
+}
+
+function clearForm(){
+  ["f-name","f-brand","f-model","f-serial","f-notes","f-photo","f-doclink","f-warranty-provider","f-warranty-ref"].forEach(id=>document.getElementById(id).value="");
+  ["f-date","f-purchase","f-replacement","f-warranty","f-verified"].forEach(id=>document.getElementById(id).value="");
+  document.getElementById("f-room").value="Living Room";
+  document.getElementById("f-category").value="Electronics";
+  document.getElementById("f-condition").value="Good";
+  document.getElementById("f-status").value="active";
+}
+
+function fillForm(item){
+  document.getElementById("f-name").value=item.name||"";
+  document.getElementById("f-room").value=item.room||"Living Room";
+  document.getElementById("f-category").value=item.category||"Electronics";
+  document.getElementById("f-brand").value=item.brand||"";
+  document.getElementById("f-model").value=item.model||"";
+  document.getElementById("f-serial").value=item.serialNumber||"";
+  document.getElementById("f-date").value=item.purchaseDate||"";
+  document.getElementById("f-condition").value=item.condition||"Good";
+  document.getElementById("f-purchase").value=item.purchasePrice||"";
+  document.getElementById("f-replacement").value=item.replacementValue||"";
+  document.getElementById("f-status").value=item.status||"active";
+  document.getElementById("f-verified").value=item.lastVerified||"";
+  document.getElementById("f-warranty").value=item.warrantyExpiry||"";
+  document.getElementById("f-warranty-provider").value=item.warrantyProvider||"";
+  document.getElementById("f-warranty-ref").value=item.warrantyRef||"";
+  document.getElementById("f-notes").value=item.notes||"";
+  document.getElementById("f-doclink").value=item.docLink||"";
+  document.getElementById("f-photo").value=item.photoNote||"";
+}
+
+function updateSaveBtn(){
+  document.getElementById("save-btn").disabled=!document.getElementById("f-name").value.trim();
+}
+
+function saveItem(){
+  const name=document.getElementById("f-name").value.trim();
+  if(!name) return;
+  const data={
+    name, room:document.getElementById("f-room").value, category:document.getElementById("f-category").value,
+    brand:document.getElementById("f-brand").value.trim(), model:document.getElementById("f-model").value.trim(),
+    serialNumber:document.getElementById("f-serial").value.trim(), purchaseDate:document.getElementById("f-date").value,
+    condition:document.getElementById("f-condition").value, purchasePrice:Number(document.getElementById("f-purchase").value)||0,
+    replacementValue:Number(document.getElementById("f-replacement").value)||0,
+    status:document.getElementById("f-status").value, lastVerified:document.getElementById("f-verified").value,
+    warrantyExpiry:document.getElementById("f-warranty").value, warrantyProvider:document.getElementById("f-warranty-provider").value.trim(),
+    warrantyRef:document.getElementById("f-warranty-ref").value.trim(), notes:document.getElementById("f-notes").value.trim(),
+    docLink:document.getElementById("f-doclink").value.trim(), photoNote:document.getElementById("f-photo").value.trim(),
+  };
+  if(editingId){
+    const idx=items.findIndex(i=>i.id===editingId);
+    if(idx>-1) items[idx]={...data,id:editingId};
+    toast("Item updated");
+  } else {
+    items.push({...data,id:genId()});
+    toast("Item added");
+  }
+  saveItems(); renderSidebar(); renderHeader(); updateWarrantyBadge(); showList();
+}
+
+// VIEWS
+function hideAllPanels(){
+  document.getElementById("list-view").style.display="none";
+  document.getElementById("warranty-view").style.display="none";
+  document.getElementById("summary-view").style.display="none";
+  document.getElementById("form-panel").classList.remove("visible");
+  document.getElementById("detail-panel").classList.remove("visible");
+  document.getElementById("import-view").style.display="none";
+}
+
+function showList(){
+  hideAllPanels();
+  document.getElementById("list-view").style.display="";
+  currentTab="inventory";
+  document.querySelectorAll(".tab-btn").forEach((b,i)=>b.classList.toggle("active",i===0));
+  editingId=null; renderList();
+}
+
+function showAddForm(){
+  editingId=null;
+  document.getElementById("form-title").textContent="Add Item";
+  document.getElementById("save-btn").textContent="Add to Inventory";
+  document.getElementById("duplicate-btn").style.display="none";
+  clearForm();
+  hideAllPanels();
+  document.getElementById("form-panel").classList.add("visible");
+  updateSaveBtn();
+}
+
+function showDetail(id){
+  currentDetailId=id;
+  const item=items.find(i=>i.id===id);
+  if(!item) return;
+  document.getElementById("detail-name").textContent=item.name;
+  hideDeleteConfirm();
+
+  const days=item.warrantyExpiry?daysUntil(item.warrantyExpiry):null;
+  const wb=document.getElementById("warranty-alert-box");
+  if(days!==null&&days<=90&&days>=0){
+    wb.textContent=`⚠ Warranty expires in ${days} day${days!==1?"s":""} · ${item.warrantyProvider||""}${item.warrantyRef?` · Ref: ${item.warrantyRef}`:""}`;
+    wb.style.display="";
+  } else { wb.style.display="none"; }
+
+  const cc=COND_COL[item.condition]||"#94a3b8";
+  const disposed=item.status==="disposed";
+  document.getElementById("detail-tags").innerHTML=`
+    <span class="tag">${esc(item.category)}</span>
+    <span class="tag-room">${esc(item.room)}</span>
+    <span class="${disposed?"tag-status tag-disposed":"tag-status tag-active"}">${disposed?"Disposed / Sold":"Active"}</span>
+    <span class="condition-badge" style="color:${cc};font-size:13px;font-weight:700">${esc(item.condition)}</span>`;
+
+  const flds=[
+    ["Brand",item.brand],["Model",item.model],
+    ["Serial Number",item.serialNumber],["Purchase Date",item.purchaseDate],
+    ["Purchase Price",item.purchasePrice?fmt(item.purchasePrice):null],["Replacement Value",item.replacementValue?fmt(item.replacementValue):null],
+    ["Last Verified",item.lastVerified||null],
+  ];
+  const warrantyFlds=[
+    ["Warranty Expiry",item.warrantyExpiry||null],["Warranty Provider",item.warrantyProvider||null],["Warranty Reference",item.warrantyRef||null],
+  ];
+  const noteFlds=[["Notes",item.notes],["Document / Receipt",item.docLink],["Photo Reference",item.photoNote]];
+
+  document.getElementById("detail-fields").innerHTML=
+    flds.map(([l,v])=>`<div class="detail-field"><div class="detail-label">${l}</div><div class="detail-value ${v?'':'empty'}">${v||"Not recorded"}</div></div>`).join("")+
+    (item.warrantyExpiry||item.warrantyProvider?`<div class="detail-divider"></div>`+warrantyFlds.filter(([,v])=>v).map(([l,v])=>`<div class="detail-field"><div class="detail-label">${l}</div><div class="detail-value">${esc(v)}</div></div>`).join(""):"")+
+    noteFlds.filter(([,v])=>v).map(([l,v])=>`<div class="detail-field detail-field-full"><div class="detail-label">${l}</div><div class="detail-value">${esc(v)}</div></div>`).join("");
+
+  hideAllPanels();
+  document.getElementById("detail-panel").classList.add("visible");
+}
+
+function editCurrentItem(){
+  const item=items.find(i=>i.id===currentDetailId);
+  if(!item) return;
+  editingId=item.id;
+  document.getElementById("form-title").textContent="Edit Item";
+  document.getElementById("save-btn").textContent="Save Changes";
+  document.getElementById("duplicate-btn").style.display="";
+  fillForm(item);
+  hideAllPanels();
+  document.getElementById("form-panel").classList.add("visible");
+  updateSaveBtn();
+}
+
+function duplicateCurrent(){
+  const item=items.find(i=>i.id===currentDetailId);
+  if(!item) return;
+  const copy={...item,id:genId(),name:item.name+" (copy)",lastVerified:"",serialNumber:""};
+  items.push(copy); saveItems(); renderSidebar(); renderHeader(); updateWarrantyBadge();
+  editingId=copy.id;
+  document.getElementById("form-title").textContent="Edit Duplicate";
+  document.getElementById("save-btn").textContent="Save Changes";
+  document.getElementById("duplicate-btn").style.display="none";
+  fillForm(copy);
+  hideAllPanels();
+  document.getElementById("form-panel").classList.add("visible");
+  updateSaveBtn();
+  toast("Item duplicated — edit as needed");
+}
+
+function duplicateAndEdit(){ duplicateCurrent(); }
+
+function markVerified(){
+  const idx=items.findIndex(i=>i.id===currentDetailId);
+  if(idx>-1){ items[idx].lastVerified=today(); saveItems(); showDetail(currentDetailId); toast("Marked as verified today"); }
+}
+
+function showDeleteConfirm(){
+  const item=items.find(i=>i.id===currentDetailId);
+  if(!item) return;
+  document.getElementById("delete-confirm-text").textContent=`Remove "${item.name}" from your inventory?`;
+  document.getElementById("delete-confirm").classList.add("visible");
+}
+function hideDeleteConfirm(){ document.getElementById("delete-confirm").classList.remove("visible"); }
+
+function deleteCurrentItem(){
+  items=items.filter(i=>i.id!==currentDetailId);
+  saveItems(); toast("Item removed"); renderSidebar(); renderHeader(); updateWarrantyBadge(); showList();
+}
+
+// EXPORT
+function exportCSV(){
+  const rows=items.map(i=>[i.name,i.room,i.category,i.brand,i.model,i.serialNumber,i.purchaseDate,i.purchasePrice,i.replacementValue,i.condition,i.status||"active",i.lastVerified,i.warrantyExpiry,i.warrantyProvider,i.warrantyRef,i.notes,i.docLink,i.photoNote]
+    .map(v=>`"${(v??'').toString().replace(/"/g,'""')}"`));
+  const csv=[CSV_HEADERS.join(","),...rows.map(r=>r.join(","))].join("\n");
+  const blob=new Blob([csv],{type:"text/csv"});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement("a"); a.href=url; a.download="home-inventory.csv"; a.click();
+  URL.revokeObjectURL(url); toast("CSV exported");
+}
+
+// IMPORT
+function showImport(){
+  hideAllPanels();
+  document.getElementById("import-view").style.display="";
+  document.getElementById("import-preview").style.display="none";
+  pendingImport=[];
+}
+
+function handleDrop(e){
+  e.preventDefault();
+  document.getElementById("import-drop").classList.remove("dragover");
+  const file=e.dataTransfer.files[0];
+  if(file) processCSV(file);
+}
+
+function handleFileSelect(e){
+  const file=e.target.files[0];
+  if(file) processCSV(file);
+  e.target.value="";
+}
+
+function processCSV(file){
+  const reader=new FileReader();
+  reader.onload=function(e){
+    const lines=e.target.result.split(/\r?\n/).filter(l=>l.trim());
+    if(lines.length<2){ toast("CSV appears empty"); return; }
+    const headers=parseCSVLine(lines[0]).map(h=>h.trim().toLowerCase());
+    const get=(row,name)=>{ const idx=headers.indexOf(name.toLowerCase()); return idx>=0?(row[idx]||""):""; };
+    const parsed=[];
+    for(let i=1;i<lines.length;i++){
+      const row=parseCSVLine(lines[i]);
+      const name=get(row,"name");
+      if(!name) continue;
+      parsed.push({
+        id:genId(), name, room:get(row,"room")||"Other", category:get(row,"category")||"Other",
+        brand:get(row,"brand"), model:get(row,"model"), serialNumber:get(row,"serial number"),
+        purchaseDate:get(row,"purchase date"), purchasePrice:Number(get(row,"purchase price"))||0,
+        replacementValue:Number(get(row,"replacement value"))||0, condition:get(row,"condition")||"Good",
+        status:get(row,"status")||"active", lastVerified:get(row,"last verified"),
+        warrantyExpiry:get(row,"warranty expiry"), warrantyProvider:get(row,"warranty provider"),
+        warrantyRef:get(row,"warranty reference"), notes:get(row,"notes"),
+        docLink:get(row,"document link"), photoNote:get(row,"photo reference"),
+      });
+    }
+    pendingImport=parsed;
+    document.getElementById("import-summary").textContent=`Found ${parsed.length} item${parsed.length!==1?"s":""} ready to import. This will add them to your existing inventory.`;
+    document.getElementById("import-preview").style.display="";
+  };
+  reader.readAsText(file);
+}
+
+function parseCSVLine(line){
+  const result=[]; let cur=""; let inQ=false;
+  for(let i=0;i<line.length;i++){
+    const c=line[i];
+    if(c==='"'){ if(inQ&&line[i+1]==='"'){ cur+='"'; i++; } else inQ=!inQ; }
+    else if(c===','&&!inQ){ result.push(cur); cur=""; }
+    else cur+=c;
+  }
+  result.push(cur);
+  return result;
+}
+
+function confirmImport(){
+  items=[...items,...pendingImport];
+  saveItems(); renderSidebar(); renderHeader(); updateWarrantyBadge();
+  toast(`${pendingImport.length} item${pendingImport.length!==1?"s":""} imported`);
+  pendingImport=[]; showList();
+}
+
+function cancelImport(){ pendingImport=[]; document.getElementById("import-preview").style.display="none"; }
+
+// SETTINGS
+function openSettings(){
+  renderSettingsLists();
+  document.getElementById("settings-overlay").classList.add("visible");
+}
+function closeSettings(){
+  document.getElementById("settings-overlay").classList.remove("visible");
+  populateSelects();
+  renderSidebar();
+}
+function handleSettingsOverlayClick(e){
+  if(e.target===document.getElementById("settings-overlay")) closeSettings();
+}
+function renderSettingsLists(){
+  document.getElementById("settings-rooms-list").innerHTML=rooms.map((r,i)=>`
+    <div class="settings-list-item">
+      <span>${esc(r)}</span>
+      <button class="del-item-btn" onclick="deleteRoom(${i})">Remove</button>
+    </div>`).join("");
+  document.getElementById("settings-cats-list").innerHTML=categories.map((c,i)=>`
+    <div class="settings-list-item">
+      <span>${esc(c)}</span>
+      <button class="del-item-btn" onclick="deleteCategory(${i})">Remove</button>
+    </div>`).join("");
+}
+function addRoom(){
+  const input=document.getElementById("new-room-input");
+  const val=input.value.trim();
+  if(!val) return;
+  if(rooms.includes(val)){ toast("Room already exists"); return; }
+  rooms.push(val); saveLists(); input.value="";
+  renderSettingsLists(); toast(`"${val}" added`);
+}
+function deleteRoom(idx){
+  const name=rooms[idx];
+  const inUse=items.some(i=>i.room===name);
+  if(inUse){ toast(`Can't remove — items are assigned to "${name}"`); return; }
+  rooms.splice(idx,1); saveLists(); renderSettingsLists(); toast(`"${name}" removed`);
+}
+function addCategory(){
+  const input=document.getElementById("new-cat-input");
+  const val=input.value.trim();
+  if(!val) return;
+  if(categories.includes(val)){ toast("Category already exists"); return; }
+  categories.push(val); saveLists(); input.value="";
+  renderSettingsLists(); toast(`"${val}" added`);
+}
+function deleteCategory(idx){
+  const name=categories[idx];
+  const inUse=items.some(i=>i.category===name);
+  if(inUse){ toast(`Can't remove — items are assigned to "${name}"`); return; }
+  categories.splice(idx,1); saveLists(); renderSettingsLists(); toast(`"${name}" removed`);
+}
+
+// INIT
+function init(){
+  loadItems(); loadLists(); populateSelects();
+  renderSidebar(); renderHeader(); renderList(); updateWarrantyBadge();
+}
+init();
+
+// SERVICE WORKER REGISTRATION
+if('serviceWorker' in navigator){
+  window.addEventListener('load', ()=>{
+    navigator.serviceWorker.register('sw.js')
+      .then(()=> console.log('Service worker registered'))
+      .catch(e=> console.log('SW registration failed:', e));
+  });
+}
+
+// INSTALL PROMPT
+let deferredPrompt;
+window.addEventListener('beforeinstallprompt', e=>{
+  e.preventDefault();
+  deferredPrompt = e;
+  document.getElementById('install-bar').style.display='flex';
+});
+window.addEventListener('appinstalled', ()=>{
+  document.getElementById('install-bar').style.display='none';
+  deferredPrompt = null;
+  toast('App installed successfully');
+});
+function installApp(){
+  if(!deferredPrompt) return;
+  deferredPrompt.prompt();
+  deferredPrompt.userChoice.then(()=>{ deferredPrompt=null; });
+}
+function dismissInstall(){
+  document.getElementById('install-bar').style.display='none';
+}
+</script>
+
+<div id="install-bar" style="display:none;position:fixed;bottom:0;left:0;right:0;background:#1e293b;border-top:1px solid #334155;padding:14px 24px;align-items:center;justify-content:space-between;gap:12px;z-index:300;flex-wrap:wrap;">
+  <div style="display:flex;align-items:center;gap:10px;">
+    <span style="font-size:20px">🏠</span>
+    <div>
+      <div style="font-weight:600;font-size:14px;color:#f1f5f9">Install Home Inventory</div>
+      <div style="font-size:12px;color:#64748b">Add to your home screen for quick offline access</div>
+    </div>
+  </div>
+  <div style="display:flex;gap:8px;">
+    <button onclick="installApp()" style="background:linear-gradient(135deg,#6366f1,#8b5cf6);border:none;color:#fff;border-radius:7px;padding:8px 18px;font-size:13px;font-weight:600;cursor:pointer;">Install</button>
+    <button onclick="dismissInstall()" style="background:transparent;border:1px solid #334155;color:#94a3b8;border-radius:7px;padding:8px 14px;font-size:13px;cursor:pointer;">Not now</button>
+  </div>
+</div>
+
+</body>
+</html>
