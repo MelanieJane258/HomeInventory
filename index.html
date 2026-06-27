@@ -344,8 +344,12 @@
           <input class="form-input" id="f-purchase" type="number" placeholder="0" min="0">
         </div>
         <div class="form-group">
-          <label class="form-label">Replacement Value (£)</label>
+          <label class="form-label">Replacement Value (£) per item</label>
           <input class="form-input" id="f-replacement" type="number" placeholder="0" min="0">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Quantity</label>
+          <input class="form-input" id="f-quantity" type="number" placeholder="1" min="1" value="1">
         </div>
         <div class="form-group">
           <label class="form-label">Status</label>
@@ -459,7 +463,7 @@
 const DEFAULT_ROOMS = ["Living Room","Kitchen","Bedroom","Bathroom","Office","Garage","Garden","Loft","Other"];
 const DEFAULT_CATEGORIES = ["Electronics","Furniture","Appliances","Clothing","Jewellery","Art & Collectibles","Tools","Sports & Leisure","Books & Media","Other"];
 const COND_COL = {Excellent:"#22c55e",Good:"#84cc16",Fair:"#f59e0b",Poor:"#ef4444"};
-const CSV_HEADERS = ["Name","Room","Category","Brand","Model","Serial Number","Purchase Date","Purchase Price","Replacement Value","Condition","Status","Last Verified","Warranty Expiry","Warranty Provider","Warranty Reference","Notes","Document Link","Photo Reference"];
+const CSV_HEADERS = ["Name","Room","Category","Brand","Model","Serial Number","Purchase Date","Purchase Price","Replacement Value","Quantity","Condition","Status","Last Verified","Warranty Expiry","Warranty Provider","Warranty Reference","Notes","Document Link","Photo Reference"];
 
 let items = [];
 let rooms = [];
@@ -493,7 +497,8 @@ function daysUntil(dateStr){
   const diff = new Date(dateStr) - new Date(today());
   return Math.ceil(diff/(1000*60*60*24));
 }
-function totalVal(arr){ return arr.reduce((s,i)=>s+(Number(i.replacementValue)||0),0); }
+function totalVal(arr){ return arr.reduce((s,i)=>s+(Number(i.replacementValue)||0)*(Number(i.quantity)||1),0); }
+function itemTotal(i){ return (Number(i.replacementValue)||0)*(Number(i.quantity)||1); }
 
 function toast(msg){
   const el=document.getElementById("toast");
@@ -595,15 +600,18 @@ function renderList(){
       const days=item.warrantyExpiry?daysUntil(item.warrantyExpiry):null;
       const warnFlag=days!==null&&days<=90&&days>=0?`<div class="warranty-flag">⚠ Warranty expires in ${days} day${days!==1?"s":""}</div>`:"";
       const statusTag=disposed?`<span class="tag-status tag-disposed">Disposed</span>`:`<span class="tag-status tag-active">Active</span>`;
+      const qty=Number(item.quantity)||1;
+      const qtyTag=qty>1?`<span class="tag" style="background:#0f2336;color:#38bdf8;border-color:#0c4a6e">× ${qty}</span>`:"";
+      const total=itemTotal(item);
       return `<div class="item-card${disposed?" disposed":""}" onclick="showDetail('${item.id}')">
         <div class="item-card-body">
-          <div class="item-card-name"><span>${esc(item.name)}</span><span class="tag">${esc(item.category)}</span>${statusTag}<span class="condition-badge" style="color:${cc}">${esc(item.condition)}</span></div>
+          <div class="item-card-name"><span>${esc(item.name)}</span>${qtyTag}<span class="tag">${esc(item.category)}</span>${statusTag}<span class="condition-badge" style="color:${cc}">${esc(item.condition)}</span></div>
           <div class="item-card-sub">${esc(sub)}</div>
           ${warnFlag}
         </div>
         <div class="item-card-value">
-          <div class="item-card-value-main">${fmt(item.replacementValue)}</div>
-          <div class="item-card-value-label">replacement</div>
+          <div class="item-card-value-main">${fmt(total)}</div>
+          <div class="item-card-value-label">${qty>1?`${qty} × ${fmt(item.replacementValue)}`:"replacement"}</div>
         </div>
       </div>`;
     }).join("");
@@ -664,29 +672,30 @@ function warrantyCard(item,cls){
 function renderSummary(){
   const active=items.filter(i=>i.status!=="disposed");
   const total=totalVal(active);
+  const totalUnits=active.reduce((s,i)=>s+(Number(i.quantity)||1),0);
   const byRoom={};
-  active.forEach(i=>{ if(!byRoom[i.room]) byRoom[i.room]={count:0,value:0}; byRoom[i.room].count++; byRoom[i.room].value+=Number(i.replacementValue)||0; });
+  active.forEach(i=>{ if(!byRoom[i.room]) byRoom[i.room]={count:0,units:0,value:0}; byRoom[i.room].count++; byRoom[i.room].units+=(Number(i.quantity)||1); byRoom[i.room].value+=itemTotal(i); });
   const byCat={};
-  active.forEach(i=>{ if(!byCat[i.category]) byCat[i.category]={count:0,value:0}; byCat[i.category].count++; byCat[i.category].value+=Number(i.replacementValue)||0; });
+  active.forEach(i=>{ if(!byCat[i.category]) byCat[i.category]={count:0,units:0,value:0}; byCat[i.category].count++; byCat[i.category].units+=(Number(i.quantity)||1); byCat[i.category].value+=itemTotal(i); });
 
-  const roomRows=Object.entries(byRoom).sort((a,b)=>b[1].value-a[1].value).map(([r,d])=>`<tr><td>${esc(r)}</td><td>${d.count}</td><td>${fmt(d.value)}</td></tr>`).join("");
-  const catRows=Object.entries(byCat).sort((a,b)=>b[1].value-a[1].value).map(([c,d])=>`<tr><td>${esc(c)}</td><td>${d.count}</td><td>${fmt(d.value)}</td></tr>`).join("");
+  const roomRows=Object.entries(byRoom).sort((a,b)=>b[1].value-a[1].value).map(([r,d])=>`<tr><td>${esc(r)}</td><td>${d.units}</td><td>${fmt(d.value)}</td></tr>`).join("");
+  const catRows=Object.entries(byCat).sort((a,b)=>b[1].value-a[1].value).map(([c,d])=>`<tr><td>${esc(c)}</td><td>${d.units}</td><td>${fmt(d.value)}</td></tr>`).join("");
 
-  const highValue=active.filter(i=>Number(i.replacementValue)>=500).sort((a,b)=>(Number(b.replacementValue)||0)-(Number(a.replacementValue)||0));
+  const highValue=active.filter(i=>itemTotal(i)>=500).sort((a,b)=>itemTotal(b)-itemTotal(a));
 
   document.getElementById("summary-content").innerHTML=`
     <div class="summary-meta">Generated ${new Date().toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric"})} · Active items only</div>
     <div class="summary-grid">
-      <div class="summary-stat"><div class="summary-stat-value">${active.length}</div><div class="summary-stat-label">Total items</div></div>
+      <div class="summary-stat"><div class="summary-stat-value">${active.length}</div><div class="summary-stat-label">Records</div></div>
+      <div class="summary-stat"><div class="summary-stat-value">${totalUnits}</div><div class="summary-stat-label">Total items (inc. qty)</div></div>
       <div class="summary-stat"><div class="summary-stat-value">${fmt(total)}</div><div class="summary-stat-label">Total replacement value</div></div>
-      <div class="summary-stat"><div class="summary-stat-value">${highValue.length}</div><div class="summary-stat-label">High-value items (£500+)</div></div>
       <div class="summary-stat"><div class="summary-stat-value">${Object.keys(byRoom).length}</div><div class="summary-stat-label">Rooms covered</div></div>
     </div>
     <div class="summary-section-title">Value by Room</div>
-    <table class="summary-table"><thead><tr><th>Room</th><th>Items</th><th>Replacement Value</th></tr></thead><tbody>${roomRows}<tr class="total-row"><td>Total</td><td>${active.length}</td><td>${fmt(total)}</td></tr></tbody></table>
+    <table class="summary-table"><thead><tr><th>Room</th><th>Items</th><th>Replacement Value</th></tr></thead><tbody>${roomRows}<tr class="total-row"><td>Total</td><td>${totalUnits}</td><td>${fmt(total)}</td></tr></tbody></table>
     <div class="summary-section-title">Value by Category</div>
     <table class="summary-table"><thead><tr><th>Category</th><th>Items</th><th>Replacement Value</th></tr></thead><tbody>${catRows}</tbody></table>
-    ${highValue.length?`<div class="summary-section-title">High-Value Items (£500+)</div><table class="summary-table"><thead><tr><th>Item</th><th>Room</th><th>Serial No.</th><th>Replacement Value</th></tr></thead><tbody>${highValue.map(i=>`<tr><td>${esc(i.name)}${i.brand?` <span style="color:var(--text-dim);font-size:12px">${esc(i.brand)}</span>`:""}</td><td>${esc(i.room)}</td><td style="font-size:12px;color:var(--text-dim)">${esc(i.serialNumber)||"—"}</td><td>${fmt(i.replacementValue)}</td></tr>`).join("")}</tbody></table>`:""}
+    ${highValue.length?`<div class="summary-section-title">High-Value Records (£500+ total)</div><table class="summary-table"><thead><tr><th>Item</th><th>Qty</th><th>Room</th><th>Serial No.</th><th>Total Value</th></tr></thead><tbody>${highValue.map(i=>`<tr><td>${esc(i.name)}${i.brand?` <span style="color:var(--text-dim);font-size:12px">${esc(i.brand)}</span>`:""}</td><td>${Number(i.quantity)||1}</td><td>${esc(i.room)}</td><td style="font-size:12px;color:var(--text-dim)">${esc(i.serialNumber)||"—"}</td><td>${fmt(itemTotal(i))}</td></tr>`).join("")}</tbody></table>`:""}
   `;
 }
 
@@ -704,8 +713,9 @@ function populateSelects(){
 function clearForm(){
   ["f-name","f-brand","f-model","f-serial","f-notes","f-photo","f-doclink","f-warranty-provider","f-warranty-ref"].forEach(id=>document.getElementById(id).value="");
   ["f-date","f-purchase","f-replacement","f-warranty","f-verified"].forEach(id=>document.getElementById(id).value="");
-  document.getElementById("f-room").value="Living Room";
-  document.getElementById("f-category").value="Electronics";
+  document.getElementById("f-quantity").value="1";
+  document.getElementById("f-room").value=rooms[0]||"Living Room";
+  document.getElementById("f-category").value=categories[0]||"Electronics";
   document.getElementById("f-condition").value="Good";
   document.getElementById("f-status").value="active";
 }
@@ -722,6 +732,7 @@ function fillForm(item){
   document.getElementById("f-purchase").value=item.purchasePrice||"";
   document.getElementById("f-replacement").value=item.replacementValue||"";
   document.getElementById("f-status").value=item.status||"active";
+  document.getElementById("f-quantity").value=item.quantity||1;
   document.getElementById("f-verified").value=item.lastVerified||"";
   document.getElementById("f-warranty").value=item.warrantyExpiry||"";
   document.getElementById("f-warranty-provider").value=item.warrantyProvider||"";
@@ -744,6 +755,7 @@ function saveItem(){
     serialNumber:document.getElementById("f-serial").value.trim(), purchaseDate:document.getElementById("f-date").value,
     condition:document.getElementById("f-condition").value, purchasePrice:Number(document.getElementById("f-purchase").value)||0,
     replacementValue:Number(document.getElementById("f-replacement").value)||0,
+    quantity:Math.max(1,Number(document.getElementById("f-quantity").value)||1),
     status:document.getElementById("f-status").value, lastVerified:document.getElementById("f-verified").value,
     warrantyExpiry:document.getElementById("f-warranty").value, warrantyProvider:document.getElementById("f-warranty-provider").value.trim(),
     warrantyRef:document.getElementById("f-warranty-ref").value.trim(), notes:document.getElementById("f-notes").value.trim(),
@@ -814,7 +826,10 @@ function showDetail(id){
   const flds=[
     ["Brand",item.brand],["Model",item.model],
     ["Serial Number",item.serialNumber],["Purchase Date",item.purchaseDate],
-    ["Purchase Price",item.purchasePrice?fmt(item.purchasePrice):null],["Replacement Value",item.replacementValue?fmt(item.replacementValue):null],
+    ["Quantity",(Number(item.quantity)||1).toString()],
+    ["Purchase Price",item.purchasePrice?fmt(item.purchasePrice)+" per item":null],
+    ["Replacement Value (per item)",item.replacementValue?fmt(item.replacementValue):null],
+    ["Total Replacement Value",item.replacementValue?fmt(itemTotal(item)):null],
     ["Last Verified",item.lastVerified||null],
   ];
   const warrantyFlds=[
@@ -882,7 +897,7 @@ function deleteCurrentItem(){
 
 // EXPORT
 function exportCSV(){
-  const rows=items.map(i=>[i.name,i.room,i.category,i.brand,i.model,i.serialNumber,i.purchaseDate,i.purchasePrice,i.replacementValue,i.condition,i.status||"active",i.lastVerified,i.warrantyExpiry,i.warrantyProvider,i.warrantyRef,i.notes,i.docLink,i.photoNote]
+  const rows=items.map(i=>[i.name,i.room,i.category,i.brand,i.model,i.serialNumber,i.purchaseDate,i.purchasePrice,i.replacementValue,i.quantity||1,i.condition,i.status||"active",i.lastVerified,i.warrantyExpiry,i.warrantyProvider,i.warrantyRef,i.notes,i.docLink,i.photoNote]
     .map(v=>`"${(v??'').toString().replace(/"/g,'""')}"`));
   const csv=[CSV_HEADERS.join(","),...rows.map(r=>r.join(","))].join("\n");
   const blob=new Blob([csv],{type:"text/csv"});
@@ -928,7 +943,7 @@ function processCSV(file){
         id:genId(), name, room:get(row,"room")||"Other", category:get(row,"category")||"Other",
         brand:get(row,"brand"), model:get(row,"model"), serialNumber:get(row,"serial number"),
         purchaseDate:get(row,"purchase date"), purchasePrice:Number(get(row,"purchase price"))||0,
-        replacementValue:Number(get(row,"replacement value"))||0, condition:get(row,"condition")||"Good",
+        replacementValue:Number(get(row,"replacement value"))||0, quantity:Math.max(1,Number(get(row,"quantity"))||1), condition:get(row,"condition")||"Good",
         status:get(row,"status")||"active", lastVerified:get(row,"last verified"),
         warrantyExpiry:get(row,"warranty expiry"), warrantyProvider:get(row,"warranty provider"),
         warrantyRef:get(row,"warranty reference"), notes:get(row,"notes"),

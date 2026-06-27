@@ -1,4 +1,4 @@
-const CACHE_NAME = 'home-inventory-v2';
+const CACHE_NAME = 'home-inventory-v3';
 const ASSETS = [
   './index.html',
   './manifest.json'
